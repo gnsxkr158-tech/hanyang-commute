@@ -128,7 +128,8 @@ class GeofenceReceiver : BroadcastReceiver() {
         val today = Util.today()
         when (ev.geofenceTransition) {
             Geofence.GEOFENCE_TRANSITION_ENTER -> {
-                if (Prefs.getS(c, "inDate") != today) {
+                // 자동 출근은 05:00~08:00 이전에만 (새벽에 출근지 앞을 지나가기만 해도 찍히는 것 방지)
+                if (Prefs.getS(c, "inDate") != today && Sched.inWindow(c)) {
                     // 사이트가 폰 GPS로 '지정된 출근지 근처'로 인정할 때까지 30초마다 최대 약 10분간 재확인
                     ClockService.start(c, 1, true, gate = false, retry = true, near = true)
                 }

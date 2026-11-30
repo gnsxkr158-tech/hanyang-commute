@@ -22,7 +22,7 @@ object Sched {
         else -> Prefs.getI(c, "outStdMin", -1)
     }
     /** 알림 기준 시각 (자동 퇴근 시각이 없으면 17:00) */
-    fun outFrom(c: Context): Int = outAuto(c).let { if (it >= 0) it else 17 * 60 }
+    fun outFrom(c: Context): Int = outAuto(c).let { if (it >= 0) maxOf(it, 17 * 60) else 17 * 60 } // 자동 퇴근은 17시 이후만
     /** 자동 출근 시작 시각 (설정, 없으면 05:00부터) */
     fun inStart(c: Context): Int = Prefs.getI(c, "inStartMin", -1).let { if (it >= 0) it else 5 * 60 }
     fun fmt(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
@@ -44,12 +44,15 @@ object Sched {
         return Prefs.getS(c, "inDate") == today && Prefs.getS(c, "outDate") != today && nowMin() >= 17 * 60
     }
 
+    /** 자동 출근이 허용되는 시간대: 05:00 ~ 08:00 이전 (출근 시작 시각을 늦게 정했으면 그 이후부터) */
+    fun inWindow(c: Context): Boolean = nowMin() >= maxOf(inStart(c), 5 * 60) && nowMin() < inLimit(c)
+
     fun due(c: Context): Int {
         if (weekendOff(c)) return 0
         val today = Util.today()
         val now = nowMin()
         if (Prefs.getB(c, "auto", false) && Prefs.getS(c, "inDate") != today) {
-            if (now >= inStart(c) && now < 12 * 60) return 1
+            if (inWindow(c)) return 1
         }
         if (Prefs.getB(c, "autoOut", false) && outAuto(c) >= 0 && Prefs.getS(c, "inDate") == today &&
             Prefs.getS(c, "outDate") != today && now >= outFrom(c)
@@ -87,6 +90,7 @@ object AutoWatch {
     }
 
     private fun go(app: Context, d: Int) {
+        if ((d == 1 && !Sched.inWindow(app)) || (d == 2 && Sched.nowMin() < 17 * 60)) return // 허용 시간대 밖에서는 자동 처리 안 함
         try {
             ClockService.start(app, d, true, gate = false, near = true, quiet = true)
         } catch (_: Throwable) {
